@@ -67,18 +67,9 @@ function isValidTextInput(element: HTMLElement): boolean {
   const isStandardInput = element.tagName === 'INPUT' || element.tagName === 'TEXTAREA';
   if (isStandardInput) return true;
 
-  // Check contentEditable elements
+  // Check contentEditable elements - simplified like the original
   if (element.isContentEditable) {
-    // Additional checks for better detection
-    const hasTextRole = element.getAttribute('role') === 'textbox';
-    const hasContentEditable = element.getAttribute('contenteditable') === 'true';
-    const isNotReadonly = !element.hasAttribute('readonly') && element.getAttribute('aria-readonly') !== 'true';
-    
-    // Check if it's likely a text input area (not just any contentEditable)
-    const hasMinHeight = element.offsetHeight > 20; // Reasonable height for text input
-    const hasTextContent = element.textContent !== null;
-    
-    return hasContentEditable && isNotReadonly && hasMinHeight && hasTextContent;
+    return true; // The original code was much simpler and just checked isContentEditable
   }
 
   return false;
@@ -117,7 +108,7 @@ function findTextInputInArea(area: Element): HTMLElement | null {
 
 /**
  * Event listener that runs on the entire page to track the last focused element.
- * Enhanced version that handles modern web apps like WhatsApp.
+ * Simplified version that matches the original working code.
  */
 document.addEventListener('focusin', (event) => {
   const target = event.target as HTMLElement;
@@ -131,7 +122,7 @@ document.addEventListener('focusin', (event) => {
   }
 });
 
-// Enhanced click detection for dynamic content
+// Simple click detection - only hide button when clicking outside
 document.addEventListener('click', (event) => {
   const target = event.target as HTMLElement;
   
@@ -140,33 +131,7 @@ document.addEventListener('click', (event) => {
     return;
   }
   
-  // Check if clicked element or its parent is a text input
-  let element = target;
-  let depth = 0;
-  const maxDepth = 5; // Prevent infinite loops
-  
-  while (element && depth < maxDepth) {
-    if (isValidTextInput(element)) {
-      lastFocusedElement = element;
-      showEnhanceButton(element);
-      console.log('Detected text input via click:', element);
-      return;
-    }
-    
-    // Check if this element contains a text input
-    const textInput = findTextInputInArea(element);
-    if (textInput) {
-      lastFocusedElement = textInput;
-      showEnhanceButton(textInput);
-      console.log('Detected text input in area:', textInput);
-      return;
-    }
-    
-    element = element.parentElement as HTMLElement;
-    depth++;
-  }
-  
-  // Small delay to allow other focus events to fire first
+  // Hide button when clicking outside text fields
   setTimeout(() => {
     if (!document.activeElement || !isValidTextInput(document.activeElement as HTMLElement)) {
       hideEnhanceButton();
@@ -174,7 +139,7 @@ document.addEventListener('click', (event) => {
   }, 50);
 });
 
-// Hide button when clicking outside text fields
+// Hide button when losing focus
 document.addEventListener('focusout', (event) => {
   // Small delay to prevent button from disappearing when clicking the enhance button
   setTimeout(() => {
