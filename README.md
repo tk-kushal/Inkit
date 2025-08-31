@@ -12,7 +12,24 @@ npm run dev
 
 Open your browser and load the appropriate development build. For example, if you are developing for the chrome browser, using manifest v3, use: `build/chrome-mv3-dev`.
 
-You can start editing the popup by modifying `popup.tsx`. It should auto-update as you make changes. To add an options page, simply add a `options.tsx` file to the root of the project, with a react component default exported. Likewise to add a content page, add a `content.ts` file to the root of the project, importing some module and do some logic, then reload the extension on your browser.
+You can start editing the popup by modifying `src/popup.tsx`. It should auto-update as you make changes. 
+
+## Project Structure
+
+```
+src/
+├── popup.tsx      # Extension popup UI
+├── background.ts  # Background script for extension logic
+├── content.ts     # Content script that runs on web pages
+└── index.ts       # Main entry point and exports
+```
+
+The extension includes:
+- **Background Script**: Handles extension lifecycle and messaging
+- **Content Script**: Injects into web pages and communicates with background
+- **Popup**: User interface for the extension
+
+To add an options page, simply add a `src/options.tsx` file with a react component default exported.
 
 For further guidance, [visit our Documentation](https://docs.plasmo.com/)
 
