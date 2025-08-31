@@ -17,6 +17,9 @@ let enhanceButton: HTMLElement | null = null;
 let isProcessing = false;
 let mutationObserver: MutationObserver | null = null;
 let lockedElement: HTMLElement | null = null;
+let retryCount = 0;
+let lastRequestText = '';
+const MAX_RETRIES = 2;
 
 // Array of input types that the script should ignore
 const ignoredInputTypes = [
@@ -445,7 +448,18 @@ const createEnhanceButton = (): HTMLElement => {
     }
   });
   
-  button.addEventListener("click", enhanceAndReplaceText);
+  button.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    
+    // Prevent multiple clicks during processing
+    if (isProcessing) {
+      console.log('⏳ Already processing, ignoring click...');
+      return;
+    }
+    
+    enhanceAndReplaceText();
+  });
 
   return button;
 };
@@ -503,21 +517,43 @@ const setButtonProcessing = (processing: boolean) => {
   isProcessing = processing;
   if (processing) {
     enhanceButton.innerHTML = `
-      <div style="width: 12px; height: 12px; border: 2px solid #fff; border-top: 2px solid transparent; border-radius: 50%; animation: spin 1s linear infinite;"></div>
+      <div style="
+        width: 14px; 
+        height: 14px; 
+        border: 2px solid rgba(255,255,255,0.3); 
+        border-top: 2px solid #fff; 
+        border-radius: 50%; 
+        animation: inkitSpin 0.8s linear infinite;
+        margin-right: 2px;
+      "></div>
       Processing...
     `;
-    enhanceButton.style.background = 'linear-gradient(135deg, #9ca3af 0%, #6b7280 100%)';
+    enhanceButton.style.background = 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)';
     enhanceButton.style.cursor = 'not-allowed';
+    enhanceButton.style.transform = 'none';
+    enhanceButton.style.boxShadow = '0 4px 12px rgba(99, 102, 241, 0.3)';
 
-    // Add spin animation
-    const style = document.createElement('style');
-    style.textContent = `
-      @keyframes spin {
-        0% { transform: rotate(0deg); }
-        100% { transform: rotate(360deg); }
-      }
-    `;
-    document.head.appendChild(style);
+    // Add enhanced spin animation if not already present
+    if (!document.getElementById('inkit-animations')) {
+      const style = document.createElement('style');
+      style.id = 'inkit-animations';
+      style.textContent = `
+        @keyframes inkitSpin {
+          0% { transform: rotate(0deg); }
+          100% { transform: rotate(360deg); }
+        }
+        @keyframes inkitPulse {
+          0%, 100% { opacity: 1; }
+          50% { opacity: 0.7; }
+        }
+        @keyframes inkitShake {
+          0%, 100% { transform: translateX(0); }
+          25% { transform: translateX(-2px); }
+          75% { transform: translateX(2px); }
+        }
+      `;
+      document.head.appendChild(style);
+    }
   } else {
     enhanceButton.innerHTML = `
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -527,6 +563,120 @@ const setButtonProcessing = (processing: boolean) => {
     `;
     enhanceButton.style.background = 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)';
     enhanceButton.style.cursor = 'pointer';
+    enhanceButton.style.boxShadow = '0 4px 12px rgba(102, 126, 234, 0.4)';
+  }
+};
+
+/**
+ * Shows error state on the button
+ */
+const setButtonError = (error: string, canRetry: boolean = false) => {
+  if (!enhanceButton) return;
+
+  const retryText = canRetry && retryCount < MAX_RETRIES ? 'Retry' : 'Error';
+  const retryIcon = canRetry && retryCount < MAX_RETRIES 
+    ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+         <path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" fill="currentColor"/>
+       </svg>`
+    : `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+         <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" fill="currentColor"/>
+       </svg>`;
+
+  enhanceButton.innerHTML = `${retryIcon} ${retryText}`;
+  enhanceButton.style.background = canRetry && retryCount < MAX_RETRIES 
+    ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
+    : 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)';
+  enhanceButton.style.cursor = 'pointer';
+  enhanceButton.style.animation = 'inkitShake 0.5s ease-in-out';
+  enhanceButton.style.boxShadow = canRetry && retryCount < MAX_RETRIES
+    ? '0 4px 12px rgba(245, 158, 11, 0.4)'
+    : '0 4px 12px rgba(239, 68, 68, 0.4)';
+
+  // Show error tooltip
+  showErrorTooltip(error);
+
+  // Reset to normal state after 4 seconds if not retryable
+  if (!canRetry || retryCount >= MAX_RETRIES) {
+    setTimeout(() => {
+      if (enhanceButton && !isProcessing) {
+        setButtonProcessing(false);
+        enhanceButton.style.animation = '';
+        retryCount = 0; // Reset retry count
+      }
+    }, 4000);
+  }
+};
+
+/**
+ * Shows success state on the button
+ */
+const setButtonSuccess = () => {
+  if (!enhanceButton) return;
+
+  const originalContent = enhanceButton.innerHTML;
+  enhanceButton.innerHTML = `
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z" fill="currentColor"/>
+    </svg>
+    Enhanced!
+  `;
+  enhanceButton.style.background = 'linear-gradient(135deg, #10b981 0%, #059669 100%)';
+  enhanceButton.style.boxShadow = '0 4px 12px rgba(16, 185, 129, 0.4)';
+
+  // Reset to normal state after 2 seconds
+  setTimeout(() => {
+    if (enhanceButton && !isProcessing) {
+      setButtonProcessing(false);
+    }
+  }, 2000);
+};
+
+/**
+ * Shows error tooltip near the button
+ */
+const showErrorTooltip = (error: string) => {
+  // Remove existing tooltip
+  const existingTooltip = document.getElementById('inkit-error-tooltip');
+  if (existingTooltip) {
+    existingTooltip.remove();
+  }
+
+  const tooltip = document.createElement('div');
+  tooltip.id = 'inkit-error-tooltip';
+  tooltip.textContent = error.length > 50 ? error.substring(0, 50) + '...' : error;
+  
+  tooltip.style.cssText = `
+    position: absolute;
+    z-index: 1000000;
+    background: #1f2937;
+    color: #f9fafb;
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 11px;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    max-width: 200px;
+    word-wrap: break-word;
+    animation: inkitPulse 2s ease-in-out;
+  `;
+
+  // Position tooltip above the button
+  if (enhanceButton) {
+    const rect = enhanceButton.getBoundingClientRect();
+    const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+    const scrollLeft = window.pageXOffset || document.documentElement.scrollLeft;
+    
+    tooltip.style.top = `${rect.top + scrollTop - 40}px`;
+    tooltip.style.left = `${rect.left + scrollLeft}px`;
+    
+    document.body.appendChild(tooltip);
+    
+    // Remove tooltip after 5 seconds
+    setTimeout(() => {
+      if (tooltip && tooltip.parentNode) {
+        tooltip.remove();
+      }
+    }, 5000);
   }
 };
 
@@ -588,45 +738,148 @@ async function enhanceAndReplaceText() {
     return;
   }
   
+  // Check if this is a retry of the same text
+  const isRetry = lastRequestText === originalText && retryCount > 0;
+  if (!isRetry) {
+    retryCount = 0; // Reset retry count for new text
+    lastRequestText = originalText;
+  }
+  
   try {
     console.log('📤 Sending to background script...');
+    
+    // Add timeout for the request
+    const timeoutPromise = new Promise((_, reject) => {
+      setTimeout(() => reject(new Error('Request timeout - please try again')), 30000);
+    });
+    
     // Step 2: PROCESS the text by sending it to background script
-    const response = await chrome.runtime.sendMessage({ 
+    const responsePromise = chrome.runtime.sendMessage({ 
       type: "ENHANCE_TEXT", 
       text: originalText 
     });
     
+    const response = await Promise.race([responsePromise, timeoutPromise]);
+    
     console.log('📥 Background response:', response);
     
-      if (response.success) {
+    if (response && response.success) {
       const newText = response.enhancedText;
+      
+      // Check if the text was actually enhanced
+      if (!newText || newText.trim() === originalText.trim()) {
+        console.warn('⚠️ No enhancement detected, text unchanged');
+        setButtonError('No changes needed');
+        retryCount = 0; // Reset retry count
+        return;
+      }
+      
       console.log('✨ Enhancement result:', originalText, '->', newText);
       
       // Step 3: REPLACE the content with the processed text using enhanced methods
-      if (isInputField) {
-        console.log('🔧 Using input field replacement...');
-        await replaceInputFieldText(target as HTMLInputElement, newText);
-      } else if (target.isContentEditable) {
-        console.log('🔧 Using contentEditable replacement...');
-        await replaceContentEditableText(target, newText);
+      try {
+        if (isInputField) {
+          console.log('🔧 Using input field replacement...');
+          await replaceInputFieldText(target as HTMLInputElement, newText);
+        } else if (target.isContentEditable) {
+          console.log('🔧 Using contentEditable replacement...');
+          await replaceContentEditableText(target, newText);
+        }
+        
+        // Verify the replacement was successful
+        const finalText = isInputField 
+          ? (target as HTMLInputElement).value 
+          : target.textContent;
+        
+        console.log('🔍 Final verification - text is now:', finalText);
+        
+        if (finalText && finalText.trim() === newText.trim()) {
+          console.log('🎉 Text enhanced and replaced successfully!');
+          setButtonSuccess();
+          retryCount = 0; // Reset retry count on success
+        } else {
+          console.warn('⚠️ Text replacement may have failed');
+          retryCount++;
+          setButtonError('Replacement failed', retryCount < MAX_RETRIES);
+        }
+        
+      } catch (replacementError) {
+        console.error('💥 Error during text replacement:', replacementError);
+        retryCount++;
+        setButtonError('Failed to replace text', retryCount < MAX_RETRIES);
       }
       
-      console.log('🎉 Text enhanced successfully!');
-      
-      // Verify the result
-      const finalText = isInputField 
-        ? (target as HTMLInputElement).value 
-        : target.textContent;
-      console.log('🔍 Final verification - text is now:', finalText);
-      
-    } else {
+    } else if (response && response.error) {
       console.error("❌ Text enhancement failed:", response.error);
+      
+      // Provide user-friendly error messages and determine if retryable
+      let errorMessage = 'Enhancement failed';
+      let canRetry = false;
+      
+      if (response.error.includes('API key')) {
+        errorMessage = 'API key not configured';
+        canRetry = false; // Don't retry for configuration issues
+      } else if (response.error.includes('network') || response.error.includes('fetch')) {
+        errorMessage = 'Network error - try again';
+        canRetry = true;
+      } else if (response.error.includes('quota') || response.error.includes('limit')) {
+        errorMessage = 'Rate limit reached';
+        canRetry = false; // Don't retry for rate limits
+      } else if (response.error.includes('Invalid text')) {
+        errorMessage = 'Invalid text provided';
+        canRetry = false; // Don't retry for invalid input
+      } else {
+        // Generic error, might be temporary
+        canRetry = true;
+      }
+      
+      if (canRetry) retryCount++;
+      setButtonError(errorMessage, canRetry && retryCount < MAX_RETRIES);
+    } else {
+      console.error("❌ Invalid response from background script");
+      retryCount++;
+      setButtonError('Invalid response', retryCount < MAX_RETRIES);
     }
+    
   } catch (error) {
     console.error("💥 Error enhancing text:", error);
+    
+    // Handle different types of errors
+    let errorMessage = 'Unknown error occurred';
+    let canRetry = false;
+    
+    if (error instanceof Error) {
+      if (error.message.includes('timeout')) {
+        errorMessage = 'Request timeout';
+        canRetry = true;
+      } else if (error.message.includes('Extension context invalidated')) {
+        errorMessage = 'Extension needs reload';
+        canRetry = false;
+      } else if (error.message.includes('network')) {
+        errorMessage = 'Network error';
+        canRetry = true;
+      } else {
+        errorMessage = error.message.length > 30 
+          ? error.message.substring(0, 30) + '...'
+          : error.message;
+        canRetry = true; // Most errors could be temporary
+      }
+    } else {
+      canRetry = true; // Unknown errors might be temporary
+    }
+    
+    if (canRetry) retryCount++;
+    setButtonError(errorMessage, canRetry && retryCount < MAX_RETRIES);
+    
   } finally {
-    setButtonProcessing(false);
-    lockedElement = null;
+    // Only reset processing state if we're not showing an error or success state
+    setTimeout(() => {
+      if (isProcessing) {
+        setButtonProcessing(false);
+      }
+      lockedElement = null;
+    }, 100);
+    
     console.log('🏁 === ENHANCE AND REPLACE END ===');
   }
 }
